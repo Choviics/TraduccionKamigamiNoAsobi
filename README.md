@@ -95,7 +95,26 @@ Herramientas propias para:
   espaciado proporcional en el diálogo (probado en PPSSPP)
 - 🧪 Reconstrucción de `01_Story.dat`: las líneas traducidas pueden ser más largas que las japonesas
   y se reparten solas en la caja de diálogo
-- ⚠️ Pendiente: menús, opciones y nombres siguen con 16 px fijos por letra
+- ⚠️ Pendiente: el historial, los menús, las opciones y los nombres siguen con 16 px fijos por
+  letra (en el historial las letras se ven separadas)
+
+---
+
+## ✍️ Para quien traduce
+
+Se traduce `Dialogos/Ficheros_DATA01_Story/Esp/01_Story_esp.txt`: una línea por cada línea del juego,
+`Offset 0x...: texto`. **No cambies el `Offset`**, solo el texto.
+
+- Escribe normal: `á é í ó ú ñ ü ¿ ¡` y la puntuación española `. , ... ! ?`. No dejes `。 、 ……`
+  del japonés: se ven como signos japoneses.
+- `a' e' i' o' u' n'` también valen (se convierten en `á é í ó ú ñ`).
+- `㌻` al principio de una línea es una sangría del juego (líneas que siguen un `「diálogo`): déjalo.
+- La longitud da igual: el texto de cada caja se reparte solo en líneas. Pero una caja muestra
+  **3 líneas**; si sale más largo, la sobrante se sale por abajo. El script lo avisa:
+  ```bash
+  python Dialogos/Ficheros_DATA01_Story/txt_a_dat_v2.py --modo reconstruir --solo-informe
+  ```
+- Traduce cada caja entera: si una caja mezcla líneas traducidas y en japonés, no se reparte.
 
 ---
 
