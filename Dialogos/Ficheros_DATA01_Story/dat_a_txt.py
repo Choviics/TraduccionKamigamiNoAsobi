@@ -11,9 +11,11 @@ Los offsets de las demás líneas no cambian, así que las traducciones hechas s
 
 La sangría 87 6e sale como ㌻: hay que dejarla al principio de la línea traducida.
 
+Para los 12 capítulos, mejor Dialogos/guion.py exportar (mismo formato).
+
 Uso (desde la raíz del repo):
   python Dialogos/Ficheros_DATA01_Story/dat_a_txt.py
-  python Dialogos/Ficheros_DATA01_Story/dat_a_txt.py --fusionar Dialogos/Ficheros_DATA01_Story/Esp/01_Story_esp.txt
+  python Dialogos/Ficheros_DATA01_Story/dat_a_txt.py --fusionar Dialogos/Guion/01_Story_esp.txt
       -> TXT completo: las líneas ya traducidas se copian del TXT indicado y las que faltaban
          salen en japonés para traducirlas. No sobrescribe el TXT indicado.
 """

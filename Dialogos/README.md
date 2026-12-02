@@ -27,7 +27,33 @@ Dentro de esa ruta están:
 - `DATA01.dat` hasta `DATA12.dat`
 - `TITLE01.dat` hasta `TITLE11.dat`
 
-Esta carpeta trabaja principalmente con **DATA01.dat** y **TITLE01.dat**.
+Cada `DATAnn.DAT` lleva el guion de un capítulo, `nn_Story.dat` (más `nn_Story.did`,
+`nn_Keyword.dat` y, a partir del 03, una animación `anm06xx.dat`). Los 12 guiones tienen el
+mismo formato (ver "Formato de `01_Story.dat`" más abajo).
+
+---
+
+# 🗣️ guion.py y Guion/ (los 12 capítulos)
+
+La forma recomendada de trabajar. Lee los `DATAnn.DAT` originales de `NoLabel/PSP_GAME/USRDIR`
+y nunca los modifica.
+
+- `Guion/nn_Story_esp.txt` → el TXT que se traduce, uno por capítulo. Una línea por línea del
+  juego (`Offset 0x...: texto`) y una línea en blanco entre cajas de diálogo.
+- `python Dialogos/guion.py exportar [nn ...]` → crea los TXT que falten, en japonés.
+  Con `--fusionar` rehace los que ya existen conservando lo traducido (deja una copia `.bak`).
+- `python Dialogos/guion.py estado` → líneas y cajas traducidas por capítulo.
+- `python Dialogos/guion.py importar [nn ...]` → mete cada TXT en su `nn_Story.dat` (modo
+  reconstruir, con el reparto en líneas de 368 px) y escribe `salida/DATAnn.DAT`. Sin `nn`, todos
+  los capítulos con alguna línea traducida. `--solo-informe` solo avisa (cajas de más de 3 líneas,
+  cajas a medio traducir, letras que no tiene la fuente). Admite las opciones de `txt_a_dat_v2.py`.
+- `python Dialogos/guion.py iso --iso ORIGINAL.iso --salida NUEVA.iso` → copia la ISO y le pone
+  `salida/START.DAT`, `salida/EBOOT.BIN` y todos los `salida/DATAnn.DAT`.
+
+La lógica de inserción está en `kamigami.story_traducir`, la misma que usa `txt_a_dat_v2.py`.
+
+Las cajas que empiezan con un registro de texto especial (`0x7dd`, `0xd5`, `0x74`, `0xc9`) se
+insertan pero no se reparten en líneas: el informe las lista y hay que ajustar su longitud a mano.
 
 ---
 
@@ -139,10 +165,10 @@ Se duplicaron los archivos aquí para no tocar los de otras carpetas.
 - `01_Story.dat` → Copia del original  
 - `01_Story_esp.txt` → Copia del archivo traducido  
 - `dat_a_txt.py` → Saca el texto a TXT registro a registro. La versión anterior perdía 384
-  líneas (las que empiezan por la sangría `㌻`). Con `--fusionar Esp/01_Story_esp.txt` genera un TXT
+  líneas (las que empiezan por la sangría `㌻`). Con `--fusionar ../Guion/01_Story_esp.txt` genera un TXT
   completo que conserva lo ya traducido y añade en japonés las líneas que faltaban.  
 - `txt_a_dat.py` → Conversión rápida sin modificar formato  
-- `txt_a_dat_v2.py` → **Inserción recomendada**. Escribe `á é í ó ú ñ ¿ ¡` con los códigos de
+- `txt_a_dat_v2.py` → Inserción de un solo guion (para los 12 a la vez, `guion.py`). Escribe `á é í ó ú ñ ¿ ¡` con los códigos de
   `Start/tabla_caracteres.json`. Dos modos:
   - `--modo sitio`: cada línea en el hueco de la japonesa; si no cabe, se queda en japonés.
   - `--modo reconstruir`: reconstruye el fichero, así que caben todas, y reparte el texto de cada
@@ -161,8 +187,8 @@ Se duplicaron los archivos aquí para no tocar los de otras carpetas.
 
 ### 🔹 Esp
 
-- `01_Story_esp.txt`  
-  → Archivo que estaba siendo traducido al español.
+- El TXT que se traduce se ha movido a `Dialogos/Guion/01_Story_esp.txt`, junto con los de los
+  demás capítulos.
 
 ---
 

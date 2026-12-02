@@ -4,10 +4,10 @@ kamigami.py - Libreria comun de la traduccion de Kamigami no Asobi (PSP).
   * NISPACK  (START.DAT, DATA01.DAT...)  -> leer / escribir conservando el orden original
   * TXP 4bpp (FontA*.txp)                -> imagen de alfa (numpy) y vuelta
   * fontA.fnt / fontA.ftd                -> tablas por codigo Shift-JIS
-  * 01_Story.dat                         -> registros del guion (leer / reconstruir)
+  * 01_Story.dat ... 12_Story.dat        -> registros del guion (leer / reconstruir / traducir)
   * codificar()                          -> texto -> bytes del juego (con los caracteres nuevos)
 
-La usan Start/anadir_caracteres.py, Start/ftd_ajustar_ancho.py y los scripts de
+La usan Start/anadir_caracteres.py, Start/ftd_ajustar_ancho.py, Dialogos/guion.py y los scripts de
 Dialogos/Ficheros_DATA01_Story/. Formatos explicados en Start/README.md y Dialogos/README.md.
 
 Formato de fontA.fnt / fontA.ftd:
@@ -496,3 +496,178 @@ def story_txt_leer(ruta, regs):
             texto = texto[(r.inicio_texto - off) // 2:]
         out[r.inicio_texto] = texto
     return out
+
+
+def story_txt_escribir(ruta, regs, previas=None):
+    """Guion -> TXT "Offset 0x...: texto", una linea por registro de texto y una linea en blanco
+    entre cajas (story_txt_leer las ignora). previas: {inicio_texto: texto} ya traducido, que
+    sustituye al japones."""
+    previas = previas or {}
+    pendiente = False
+    with open(ruta, 'w', encoding='utf-8', newline='\n') as out:
+        for r in regs:
+            if r.tiene_texto():
+                out.write('Offset 0x%x: %s\n' % (r.inicio_texto, previas.get(r.inicio_texto, r.texto.decode('cp932'))))
+                pendiente = True
+            elif pendiente and r.opcode == 0xcc and r.cab[8:10] == b'\x01\x03':
+                out.write('\n')
+                pendiente = False
+
+
+# ---------------------------------------------------------------- insertar la traduccion en un guion
+# Vale para los 12 guiones (01_Story.dat ... 12_Story.dat): tienen el mismo formato.
+ANCHO_CAJA = 368       # px: la linea mas larga del guion original (23 caracteres japoneses)
+LINEAS_CAJA = 3        # en el juego la 4.a linea ya se sale por abajo de la caja
+# registro 0xcc de linea de texto normal (el campo "anterior" lo recalcula story_escribir)
+CAB_LINEA = bytes.fromhex('ff0acc0001000a0000000000')
+
+MARCAS = {"a'": 'á', "e'": 'é', "i'": 'í', "o'": 'ó', "u'": 'ú', "n'": 'ñ',
+          "A'": 'Á', "E'": 'É', "I'": 'Í', "O'": 'Ó', "U'": 'Ú', "N'": 'Ñ'}
+SIN_TILDES = {'á': 'a', 'é': 'e', 'í': 'i', 'ó': 'o', 'ú': 'u', 'Á': 'A', 'É': 'E', 'Í': 'I',
+              'Ó': 'O', 'Ú': 'U', 'ñ': 'n', 'Ñ': 'N', 'ü': 'u', 'Ü': 'U', '¿': '', '¡': ''}
+
+
+def preparar(texto, tabla):
+    """Marcas a' e' ... -> á é ...; sin tabla de caracteres nuevos, quita tildes y ñ."""
+    texto = re.sub(r"[aeiouAEIOUnN]'", lambda m: MARCAS[m.group(0)], texto)
+    if not tabla:
+        for k, v in SIN_TILDES.items():
+            texto = texto.replace(k, v)
+    return texto
+
+
+class Informe:
+    """Lo que ha pasado al insertar un TXT en un guion (story_traducir)."""
+
+    def __init__(self, modo, tabla):
+        self.modo, self.tabla = modo, bool(tabla)
+        self.sin_traducir = 0
+        self.insertadas = []        # (inicio_texto, texto)
+        self.nocabe = []            # (bytes de mas, inicio_texto, texto)   solo modo sitio
+        self.raros = {}             # caracter -> veces (salen como ？)
+        self.ajustadas = None       # cajas repartidas en lineas (None = no se repartio)
+        self.mezcladas = []         # cajas con lineas aun en japones
+        self.especiales = []        # cajas con un tipo de texto que no se reparte
+        self.largas = []            # (inicio_texto, lineas): cajas de mas de LINEAS_CAJA lineas
+        self.anchas = []            # cajas con una linea mas ancha del maximo
+
+    def avisos(self):
+        return len(self.nocabe) + len(self.raros) + len(self.mezcladas) + len(self.largas) + len(self.anchas)
+
+    def imprimir(self, maximo=ANCHO_CAJA, ejemplos=15):
+        print(f"Modo: {self.modo} | tabla: {'sí' if self.tabla else 'no'} | sin traducir (japonés): "
+              f"{self.sin_traducir} | insertadas: {len(self.insertadas)} | NO caben (siguen en japonés): "
+              f"{len(self.nocabe)}")
+        if self.raros:
+            print("Caracteres que la fuente no tiene (salen como ？):",
+                  ' '.join(f"{c!r}x{n}" for c, n in sorted(self.raros.items(), key=lambda x: -x[1])))
+        for exceso, off, t in sorted(self.nocabe, reverse=True)[:10]:
+            print(f"   +{exceso} bytes de más en 0x{off:x}: {t[:50]}...")
+        if self.insertadas and ejemplos:
+            print("Primeras líneas insertadas (búscalas en el juego):")
+            for off, t in self.insertadas[:ejemplos]:
+                print(f"   0x{off:x} {t[:60]}")
+        if self.ajustadas is None:
+            return
+        print('Ajuste de líneas: %d cajas ajustadas' % self.ajustadas)
+        for o in self.especiales:
+            print('   caja de 0x%x sin ajustar (tipo de texto especial)' % o)
+        if self.mezcladas:
+            print('  %d cajas con líneas aún en japonés, sin ajustar (traduce la caja entera): %s'
+                  % (len(self.mezcladas), ' '.join('0x%x' % o for o in self.mezcladas)))
+        if self.largas:
+            print('  %d cajas con más de %d líneas: la sobrante se sale de la caja, hay que acortarlas:'
+                  % (len(self.largas), LINEAS_CAJA))
+            for o, n in self.largas:
+                print('     0x%x (%d líneas)' % (o, n))
+        if self.anchas:
+            print('  líneas más anchas de %d px (una palabra sola no se puede cortar): %s'
+                  % (maximo, ' '.join('0x%x' % o for o in self.anchas)))
+
+
+def _repartir(regs, hechas, medir, maximo, espacio, inf):
+    """Reparte el texto de cada caja traducida en lineas de como mucho `maximo` px: crea registros
+    0xcc nuevos si hacen falta mas lineas y quita los que sobran. Devuelve la lista nueva."""
+    quitar, insertar = set(), {}
+    inf.ajustadas = 0
+    for caja in cajas(regs):
+        traducidas = [regs[k].inicio_texto in hechas for k in caja]
+        if not any(traducidas):
+            continue
+        if not all(traducidas):
+            # con alguna linea aun en japones no se junta nada: cada linea se queda en su registro
+            inf.mezcladas.append(regs[caja[0]].inicio_texto)
+            continue
+        if any(regs[k].opcode not in TEXTO_CAJA for k in caja):
+            inf.especiales.append(regs[caja[0]].inicio_texto)
+            continue
+        lineas = ajustar_caja([regs[k].texto for k in caja], medir, maximo, espacio)
+        inf.ajustadas += 1
+        if len(lineas) > LINEAS_CAJA:
+            inf.largas.append((regs[caja[0]].inicio_texto, len(lineas)))
+        if any(medir(t) > maximo for t in lineas):
+            inf.anchas.append(regs[caja[0]].inicio_texto)
+        for j, k in enumerate(caja):
+            if j < len(lineas):
+                regs[k].texto = lineas[j]
+            else:
+                quitar.add(k)              # siempre un 0xcc: la primera linea nunca sobra
+        if len(lineas) > len(caja):
+            insertar[caja[-1]] = [Registro(-1, -1, CAB_LINEA, t, 1) for t in lineas[len(caja):]]
+    nuevos = []
+    for k, r in enumerate(regs):
+        if k not in quitar:
+            nuevos.append(r)
+        nuevos.extend(insertar.get(k, []))
+    return nuevos
+
+
+def story_traducir(datos, lineas, tabla, modo='reconstruir', medir=None, maximo=ANCHO_CAJA, prueba=0):
+    """Inserta una traduccion en un guion (cualquiera de 01_Story.dat ... 12_Story.dat).
+      datos   bytes del xx_Story.dat ORIGINAL
+      lineas  {inicio_texto: texto} (story_txt_leer)
+      tabla   caracteres nuevos (tabla_caracteres_leer); {} = fuente original: quita tildes y ñ
+      modo    'sitio': cada linea en el hueco de la original; si no cabe, se queda en japones
+              (cortarla podria partir un caracter de 2 bytes).
+              'reconstruir': el fichero se rehace y caben todas.
+      medir   medidor(Fuente): en modo reconstruir reparte el texto de cada caja en lineas de como
+              mucho `maximo` px. None = no repartir.
+      prueba  si > 0, solo las N primeras lineas traducidas
+    -> (bytes nuevos, Informe)"""
+    etiquetas, regs = story_leer(datos)
+    por_inicio = {r.inicio_texto: r for r in regs if r.tiene_texto()}
+    inf = Informe(modo, tabla)
+    for off in sorted(lineas):
+        r = por_inicio.get(off)
+        if r is None:
+            continue
+        nuevo, malos = codificar(preparar(lineas[off], tabla), tabla)
+        if nuevo == r.texto:
+            inf.sin_traducir += 1           # la linea sigue igual que el original (japones)
+            continue
+        if prueba and len(inf.insertadas) + len(inf.nocabe) >= prueba:
+            continue
+        for c in malos:
+            inf.raros[c] = inf.raros.get(c, 0) + 1
+        hueco = r.fin - r.inicio_texto
+        if modo == 'sitio' and len(nuevo) > hueco:
+            inf.nocabe.append((len(nuevo) - hueco, off, lineas[off]))
+            continue
+        r.texto = nuevo
+        inf.insertadas.append((off, lineas[off]))
+    hechas = {off for off, _ in inf.insertadas}
+
+    if modo == 'reconstruir':
+        if medir is not None:
+            regs = _repartir(regs, hechas, medir, maximo, tabla.get(' ', '　'.encode('cp932')), inf)
+        return story_escribir(etiquetas, regs), inf
+    if modo != 'sitio':
+        raise ValueError('modo desconocido: %s' % modo)
+    out = bytearray(datos)
+    for r in regs:
+        if r.inicio_texto in hechas:
+            hueco = r.fin - r.inicio_texto
+            # relleno: 0x00 en el fichero (0xFF descifrado), como hace el propio juego.
+            # NUNCA 0xFF en el fichero: es el inicio de un registro.
+            out[r.inicio_texto:r.fin] = bytes(b ^ 0xFF for b in r.texto) + b'\x00' * (hueco - len(r.texto))
+    return bytes(out), inf

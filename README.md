@@ -29,7 +29,9 @@ Originalmente lanzado únicamente en japonés, este proyecto permite disfrutar l
 
 El proyecto está organizado por sistemas del juego y módulos de trabajo:
 
-- `/Dialogos` → Sistema principal de extracción, edición y recompilación de los archivos `DATA01.dat` (diálogos y selectores).
+- `/Dialogos` → Sistema principal de extracción, edición y recompilación de los diálogos (`DATA01.DAT` … `DATA12.DAT`) y selectores.
+  - `guion.py` → exportar / importar el texto de los 12 capítulos
+  - `Guion/` → los TXT que se traducen (`01_Story_esp.txt` … `12_Story_esp.txt`)
   - Conversión `.dat ↔ .txt`
   - Pruebas de formato japonés
   - Repack del contenedor DATA01
@@ -93,8 +95,9 @@ Herramientas propias para:
 - ✅ El juego acepta y corre los archivos editados  
 - ✅ Caracteres españoles (`á é í ó ú ñ ¿ ¡ ü`) añadidos a la fuente sin reemplazar ninguno, y
   espaciado proporcional en el diálogo (probado en PPSSPP)
-- 🧪 Reconstrucción de `01_Story.dat`: las líneas traducidas pueden ser más largas que las japonesas
-  y se reparten solas en la caja de diálogo
+- 🧪 Reconstrucción de los guiones: las líneas traducidas pueden ser más largas que las japonesas
+  y se reparten solas en la caja de diálogo (probado en el juego con el capítulo 01; los 12
+  capítulos tienen el mismo formato y ya están exportados a TXT para traducir)
 - ⚠️ Pendiente: el historial, los menús, las opciones y los nombres siguen con 16 px fijos por
   letra (en el historial las letras se ven separadas)
 
@@ -102,8 +105,9 @@ Herramientas propias para:
 
 ## ✍️ Para quien traduce
 
-Se traduce `Dialogos/Ficheros_DATA01_Story/Esp/01_Story_esp.txt`: una línea por cada línea del juego,
-`Offset 0x...: texto`. **No cambies el `Offset`**, solo el texto.
+Se traducen los TXT de `Dialogos/Guion/`, uno por capítulo (`01_Story_esp.txt` … `12_Story_esp.txt`):
+una línea por cada línea del juego, `Offset 0x...: texto`, y una línea en blanco entre cajas de
+diálogo. **No cambies el `Offset`**, solo el texto.
 
 - Escribe normal: `á é í ó ú ñ ü ¿ ¡` y la puntuación española `. , ... ! ?`. No dejes `。 、 ……`
   del japonés: se ven como signos japoneses.
@@ -112,9 +116,12 @@ Se traduce `Dialogos/Ficheros_DATA01_Story/Esp/01_Story_esp.txt`: una línea por
 - La longitud da igual: el texto de cada caja se reparte solo en líneas. Pero una caja muestra
   **3 líneas**; si sale más largo, la sobrante se sale por abajo. El script lo avisa:
   ```bash
-  python Dialogos/Ficheros_DATA01_Story/txt_a_dat_v2.py --modo reconstruir --solo-informe
+  python Dialogos/guion.py importar --solo-informe        # todos los capítulos con algo traducido
+  python Dialogos/guion.py importar 04 --solo-informe     # solo el 04
   ```
-- Traduce cada caja entera: si una caja mezcla líneas traducidas y en japonés, no se reparte.
+- Traduce cada caja entera (lo que hay entre dos líneas en blanco): si una caja mezcla líneas
+  traducidas y en japonés, no se reparte.
+- Cuánto falta: `python Dialogos/guion.py estado`.
 
 ---
 
@@ -126,21 +133,21 @@ Desde la raíz del repo, con Python 3, `numpy` y `pillow` (`pip install numpy pi
 # 1. Fuente con los caracteres nuevos -> salida/START.DAT y Start/tabla_caracteres.json
 python Start/anadir_caracteres.py
 
-# 2. Texto -> 01_Story.dat (reconstruido: las líneas pueden medir lo que haga falta)
-python Dialogos/Ficheros_DATA01_Story/txt_a_dat_v2.py --modo reconstruir --out Dialogos/Extraer_y_Repaquetar_DATA01/Pruebas/01_Story.dat
+# 2. Textos traducidos -> salida/DATA01.DAT ... DATA12.DAT (solo los capítulos con algo traducido;
+#    cada guion se reconstruye: las líneas pueden medir lo que haga falta)
+python Dialogos/guion.py importar
 
-# 3. DATA01.DAT
-python Dialogos/Extraer_y_Repaquetar_DATA01/repack.py --salida salida/DATA01.DAT
-
-# 4. EBOOT con espaciado proporcional (a partir del volcado DESCIFRADO de PPSSPP, ver abajo)
+# 3. EBOOT con espaciado proporcional (a partir del volcado DESCIFRADO de PPSSPP, ver abajo)
 python parche_eboot.py --eboot ".../PSP/SYSTEM/DUMP/NPJH50809_EBOOT.BIN" --salida salida/EBOOT.BIN
 
-# 5. ISO: copia la original y sustituye los ficheros (la original no se toca)
-python iso_parche.py --iso "Kamigami no Asobi (Japan) (v1.01).iso" --salida "Kamigami ES.iso" \
-    --poner PSP_GAME/USRDIR/START.DAT  salida/START.DAT \
-    --poner PSP_GAME/USRDIR/DATA01.DAT salida/DATA01.DAT \
-    --poner PSP_GAME/SYSDIR/EBOOT.BIN  salida/EBOOT.BIN
+# 4. ISO: copia la original y le pone START.DAT, EBOOT.BIN y los DATAxx.DAT de salida/
+#    (la original no se toca)
+python Dialogos/guion.py iso --iso "Kamigami no Asobi (Japan) (v1.01).iso" --salida "Kamigami ES.iso"
 ```
+
+`python Dialogos/guion.py exportar` crea los TXT de los capítulos que falten (en japonés), y
+`exportar --fusionar` completa los que ya existen sin perder lo traducido. Los pasos sueltos de
+antes (`txt_a_dat_v2.py`, `repack.py`, `iso_parche.py`) siguen funcionando.
 
 **EBOOT descifrado**: el `EBOOT.BIN` de la ISO está cifrado. En PPSSPP: *Ajustes → Herramientas →
 Herramientas de desarrollador → "Volcar EBOOT.BIN descifrado al arrancar el juego"*; al arrancar el
