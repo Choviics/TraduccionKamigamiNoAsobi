@@ -1,53 +1,67 @@
 #!/usr/bin/env python3
 """
-ftd_ajustar_ancho.py - Ajusta los márgenes de glifos en fontA.ftd (START.DAT) para que las
-letras de ancho completo ocupen solo lo que miden, en vez de la celda entera de 18 px.
+ftd_ajustar_ancho.py - Ajusta a mano el ancho (avance) de caracteres concretos en fontA.ftd.
 
-Formato descubierto de fontA.ftd:
-  * 4 bytes de cabecera (5F 2D 00 00)
-  * luego 2 bytes por glifo: (margen_izquierdo, margen_derecho) dentro de la celda de 18 px
-  * Pagina 0 (FontA000): el glifo de la celda N (0-255, de izquierda a derecha y de arriba a abajo)
-    es la entrada N-1. Comprobado: 164 de 255 coinciden exactos con los píxeles y el resto
-    difiere en 1 px. Los glifos de ancho completo (０１２...) tienen (0,0) = 18 px enteros.
+Para la fuente completa no hace falta: Fuente/anadir_caracteres.py ya alinea y ajusta todos los
+glifos latinos. Esto sirve para retocar letras sueltas que queden muy juntas o muy separadas.
 
-Uso (desde la carpeta Start):
-  python ftd_ajustar_ancho.py --celdas 242-255
-  -> crea fontA_new.ftd; cópialo como fontA.ftd en Archivos_repaquetar_start y reempaqueta.
+Formato de fontA.ftd (ver Fuente/README.md):
+  * 4 bytes de cabecera (5F 2D 00 00) y luego 2 bytes (margen_izq, margen_der) POR CÓDIGO
+    Shift-JIS, en el mismo orden que fontA.fnt. NO por celda de la imagen: la versión anterior
+    de este script usaba "celda - 1" y modificaba entradas que el juego no usa.
+  * Con el parche del EBOOT (Fuente/parche_eboot.py) el diálogo avanza
+        (18 - izq - der) * 16/18 px por letra
+    y dibuja el glifo desde el borde izquierdo de su celda, así que los glifos latinos deben
+    tener la tinta pegada a la izquierda (columna 1): este script los mueve si hace falta.
 
-IMPORTANTE: solo está verificado para la página 0. Para otras páginas la numeración del .ftd
-no es consecutiva (hay que descubrirla). Haz primero la prueba con digitos ０-９ (celdas 242-251).
+Uso (desde la raíz del repo), sobre el START.DAT generado por Fuente/anadir_caracteres.py:
+  python Start/ftd_ajustar_ancho.py --caracteres "ｉｌ！" --separacion 3
+  -> reescribe Fuente/salida/START.DAT (o el que indiques con --start / --salida)
 """
 import argparse
-from PIL import Image
-import numpy as np
+import os
+import sys
+
+RAIZ = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(RAIZ, '..', 'Fuente'))
+from kamifont import (Fuente, alinear_latinos, codificar, indice, nispack_escribir,  # noqa: E402
+                      nispack_leer, nispack_reemplazar, tabla_caracteres_leer)
+
+START = os.path.join(RAIZ, '..', 'Fuente', 'salida', 'START.DAT')
+TABLA = os.path.join(RAIZ, '..', 'Fuente', 'tabla_caracteres.json')
+
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--ftd', default='Archivos_repaquetar_start/fontA.ftd')
-    ap.add_argument('--png', default='Fonts_en_png/FontA000.png')
-    ap.add_argument('--celdas', default='242-251', help='rango, p.ej. 242-255')
-    ap.add_argument('--out', default='fontA_new.ftd')
-    ap.add_argument('--margen', type=int, default=1, help='píxeles extra de separación entre letras (por lado)')
+    ap.add_argument('--start', default=START, help='START.DAT a modificar')
+    ap.add_argument('--salida', help='START.DAT resultante (por defecto, el mismo --start)')
+    ap.add_argument('--caracteres', required=True,
+                    help='caracteres a ajustar; ASCII se toma como su versión de ancho completo')
+    ap.add_argument('--separacion', type=int, default=2, help='px entre esta letra y la siguiente')
     a = ap.parse_args()
 
-    ini, fin = [int(x) for x in a.celdas.split('-')]
-    ftd = bytearray(open(a.ftd, 'rb').read())
-    alpha = np.array(Image.open(a.png).convert('RGBA'))[:, :, 3]
+    tabla = tabla_caracteres_leer(TABLA) if os.path.exists(TABLA) else {}
+    entradas = nispack_leer(a.start)
+    F = Fuente({n: d for n, c3, d in entradas})
 
-    for cell in range(ini, fin + 1):
-        r, c = divmod(cell, 16)
-        cols = np.where(alpha[r*18:(r+1)*18, c*18:(c+1)*18].max(axis=0) > 40)[0]
-        if len(cols) == 0:
-            continue
-        izq = max(0, int(cols.min()) - a.margen)
-        der = max(0, 17 - int(cols.max()) - a.margen)
-        j = cell - 1
-        antes = (ftd[4+2*j], ftd[5+2*j])
-        ftd[4+2*j], ftd[5+2*j] = izq, der
-        print(f"celda {cell}: {antes} -> {(izq, der)}  (ancho avance {18-izq-der}px)")
+    indices = set()
+    for c in dict.fromkeys(a.caracteres):
+        cod, malos = codificar(c, tabla)
+        if malos or not F.fnt[indice(cod)]:
+            sys.exit("'%s' no está en la fuente" % c)
+        indices.add(indice(cod))
 
-    open(a.out, 'wb').write(ftd)
-    print("Escrito", a.out)
+    antes = {i: (F.ftd[4 + 2 * i], F.ftd[5 + 2 * i]) for i in indices}
+    alinear_latinos(F, a.separacion, solo=indices)
+    for i in sorted(indices):
+        izq, der = F.ftd[4 + 2 * i], F.ftd[5 + 2 * i]
+        print('entrada %5d: %s -> %s  (avance %d px de celda)' % (i, antes[i], (izq, der), 18 - izq - der))
+
+    salida = a.salida or a.start
+    with open(salida, 'wb') as f:
+        f.write(nispack_escribir(nispack_reemplazar(entradas, F.ficheros())))
+    print('Escrito', salida)
+
 
 if __name__ == '__main__':
     main()

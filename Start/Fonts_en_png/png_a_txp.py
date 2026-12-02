@@ -67,16 +67,22 @@ def repack_png_to_txp(original_txp, edited_png):
     pixels = list(img.getdata())
     indexed_pixels = []
 
+    # Las fuentes tienen una paleta toda blanca con 16 niveles de ALFA: si se busca el color más
+    # cercano por RGB, todos los píxeles empatan y se pierde el suavizado de los bordes.
+    # Por eso, si todos los colores de la paleta son iguales, se compara solo el alfa;
+    # si no, se compara RGBA completo.
+    solo_alfa = len({p[:3] for p in palette}) == 1
+
+    cache = {}
     for px in pixels:
-        if px in palette:
-            indexed_pixels.append(palette.index(px))
-        else:
-            # Si el color no existe, usar el más cercano
-            distances = []
-            for p in palette:
-                dist = (px[0]-p[0])**2 + (px[1]-p[1])**2 + (px[2]-p[2])**2
-                distances.append(dist)
-            indexed_pixels.append(distances.index(min(distances)))
+        if px not in cache:
+            if px in palette:
+                cache[px] = palette.index(px)
+            elif solo_alfa:
+                cache[px] = min(range(16), key=lambda i: abs(px[3] - palette[i][3]))
+            else:
+                cache[px] = min(range(16), key=lambda i: sum((px[k] - palette[i][k]) ** 2 for k in range(4)))
+        indexed_pixels.append(cache[px])
 
     # Convertir 8bpp index → 4bpp packed
     packed = bytearray()

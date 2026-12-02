@@ -1,0 +1,5 @@
+# ficheros generados (START.DAT, DATA01.DAT, EBOOT.BIN, vistas PNG): no se suben
+salida/
+__pycache__/
+# pruebas locales
+prueba_*

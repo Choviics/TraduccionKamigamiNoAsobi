@@ -96,7 +96,8 @@ Sistema completo para extraer y reconstruir `DATA01.dat`.
   → Versión en Python para no depender de QuickBMS.
 
 - `repack.py`  
-  → Script para reconstruir `DATA01.dat` y volver a insertarlo en el juego.
+  → Script para reconstruir `DATA01.dat` y volver a insertarlo en el juego.  
+  Toma el orden y el tercer campo del `DATA01.DAT` original (antes los cambiaba).
 
 ---
 
@@ -139,6 +140,9 @@ Se duplicaron los archivos aquí para no tocar los de otras carpetas.
 - `01_Story_esp.txt` → Copia del archivo traducido  
 - `dat_a_txt.py` → Script usado en pruebas  
 - `txt_a_dat.py` → Conversión rápida sin modificar formato  
+- `txt_a_dat_v2.py` → **Inserción recomendada**. Escribe `á é í ó ú ñ ¿ ¡` con los códigos de
+  `Fuente/tabla_caracteres.json` y rellena bien el hueco sobrante (`0x00` en el fichero).
+  Ver `Fuente/README.md`.  
 
 ---
 
@@ -212,7 +216,9 @@ Scripts usados para pruebas rápidas sin alterar formato complejo.
 # ⚠️ Consideraciones técnicas importantes
 
 - El juego usa **Shift-JIS**
-- No soporta caracteres españoles nativos
+- No trae caracteres españoles: se añaden con `Fuente/anadir_caracteres.py`
+- El texto se lee de 2 en 2 bytes: el ASCII de 1 byte no se ve
+- El hueco sobrante de una línea se rellena con `0x00` en el fichero, nunca con `0xFF`
 - Es obligatorio respetar:
   - Longitud de bloques
   - Offsets

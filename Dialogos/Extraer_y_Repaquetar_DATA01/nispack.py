@@ -1,6 +1,5 @@
 import struct
 import os
-import zlib
 
 # Nombre del DAT que quieres extraer
 dat_file = "Dialogos\Extraer_y_Repaquetar_DATA01\Archivos_originales_DAT01\DATA01.DAT"
@@ -32,19 +31,15 @@ with open(dat_file, "rb") as f:
 
         entries.append((name, offset, size, crc))
 
-        print(f"{i+1}: {name} | Offset: {offset} | Size: {size} | CRC: {hex(crc)}")
+        print(f"{i+1}: {name} | Offset: {offset} | Size: {size} | Campo3: {hex(crc)}")
 
     # Extraer archivos
     for name, offset, size, crc in entries:
         f.seek(offset)
         data = f.read(size)
 
-        # Comprobar CRC
-        calc_crc = zlib.crc32(data) & 0xffffffff
-        if calc_crc != crc:
-            print(f"⚠️  CRC mismatch en {name}: esperado {hex(crc)}, calculado {hex(calc_crc)}")
-        else:
-            print(f"✅ CRC correcto en {name}")
+        # El tercer campo de la tabla NO es un CRC32 de los datos (no coincide en
+        # ningun fichero, tampoco en los originales). repack.py lo copia del original.
 
         # Guardar archivo
         out_path = os.path.join(output_dir, name)

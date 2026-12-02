@@ -1,6 +1,5 @@
 import struct
 import os
-import zlib
 
 # Nombre del DAT que quieres extraer
 dat_file = "Start/Original/START.DAT"
@@ -31,7 +30,7 @@ with open(dat_file, "rb") as f:
     with open(table_txt_path, "w", encoding="utf-8") as table_file:
         table_file.write("=== TABLA DE ARCHIVOS ===\n")
         table_file.write(f"Total archivos: {file_count}\n\n")
-        table_file.write("ID | Nombre | Offset (hex) | Offset (dec) | Size | CRC\n")
+        table_file.write("ID | Nombre | Offset (hex) | Offset (dec) | Size | Campo3\n")
         table_file.write("-" * 80 + "\n")
 
         for i in range(file_count):
@@ -59,12 +58,8 @@ with open(dat_file, "rb") as f:
         f.seek(offset)
         data = f.read(size)
 
-        # Comprobar CRC
-        calc_crc = zlib.crc32(data) & 0xffffffff
-        if calc_crc != crc:
-            print(f"   ⚠️ CRC mismatch: esperado {hex(crc)}, calculado {hex(calc_crc)}")
-        else:
-            print(f"   ✅ CRC correcto")
+        # El tercer campo de la tabla NO es un CRC32 de los datos (no coincide en
+        # ningun fichero, tampoco en los originales). repack.py lo copia del original.
 
         # Guardar archivo
         out_path = os.path.join(output_dir, name)

@@ -72,9 +72,19 @@ Es importante porque el orden afecta al repack.
 Script para reconstruir `START.DAT`.
 
 Características:
-- Respeta el orden original
-- Evita crashes
-- Usa los archivos de la carpeta de repaquetado
+- Toma el orden y el tercer campo de cada fichero del `START.DAT` original (`--original`)
+- Sin cambios en la carpeta, el resultado es idéntico byte a byte al original
+- Opciones `--carpeta` y `--salida`
+
+> ⚠️ `Start_extraido_original/` tiene 18 `FontA*.txp` modificados: ya no es una copia exacta
+> del original.
+
+---
+
+### `ftd_ajustar_ancho.py`
+
+Retoca el ancho de caracteres concretos en `fontA.ftd` (`--caracteres "il!"`).
+La fuente completa se genera con `Fuente/anadir_caracteres.py` (ver `Fuente/README.md`).
 
 ---
 
@@ -205,8 +215,8 @@ Se agrupan y enumeran según tipo y prioridad de estudio.
 | 4 | ⛔ | ci0090.txp |  | ⚪ |
 | 5 | ⛔ | ci0095.txp |  | ⚪ |
 | 6 | ⛔ | common.dat |  | ⚪ |
-| 7 | ❓ | fontA.fnt | Posible definición de fuente | 🔴 |
-| 8 | ❓ | fontA.ftd | Posible datos complementarios de fuente | 🔴 |
+| 7 | ✅ | fontA.fnt | Código Shift-JIS → glifo (ver `Fuente/README.md`) | 🟢 |
+| 8 | ✅ | fontA.ftd | Código Shift-JIS → márgenes izquierdo/derecho del glifo (ver `Fuente/README.md`) | 🟢 |
 | 9 | ✅ | FontA000–001.txp | Fuente convertible a PNG. Caracteres latinos | 🔴 |
 | 10 | ✅ | FontA002.txp | Fuente convertible a PNG. Solo caracteres japoneses | 🔴 |
 | 11 | ✅ | FontA100–111.txp | Fuente convertible a PNG. Solo caracteres japoneses | 🔴 |

@@ -47,6 +47,12 @@ El proyecto está organizado por sistemas del juego y módulos de trabajo:
   - Scripts para inspección de estructura LZS
   - Carpeta de originales intactos
 
+- `/Fuente` → Caracteres españoles (á é í ó ú ñ ¿ ¡ ...) y espaciado proporcional, **probado en el juego**.
+  - Añade letras a la fuente sin reemplazar ninguna (`anadir_caracteres.py`)
+  - Parche del EBOOT para que el diálogo no use 16 px fijos por letra (`parche_eboot.py`)
+  - Mete los ficheros en una copia de la ISO (`iso_parche.py`)
+  - Formatos `.fnt`, `.ftd`, `.txp` y `NISPACK` documentados en su README
+
 - `fnt(sin_comprobar).py` → Script experimental relacionado con fuentes
 
 - `/README.md` → Documento principal del proyecto
