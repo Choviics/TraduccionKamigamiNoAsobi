@@ -47,7 +47,7 @@ from kamigami import (TEXTO_CAJA, Fuente, Registro, ajustar_caja, cajas,  # noqa
 TABLA = os.path.join(RAIZ, '..', '..', 'Start', 'tabla_caracteres.json')
 START = os.path.join(RAIZ, '..', '..', 'salida', 'START.DAT')
 ANCHO_CAJA = 368       # px: la línea más larga del guion original (23 caracteres japoneses)
-LINEAS_CAJA = 3        # lo habitual en el original (hay alguna de 4 y 5)
+LINEAS_CAJA = 3        # en el juego la 4.a línea ya se sale por abajo de la caja
 # registro 0xcc de línea de texto normal (el campo "anterior" lo recalcula story_escribir)
 CAB_LINEA = bytes.fromhex('ff0acc0001000a0000000000')
 
@@ -74,17 +74,25 @@ def ajustar(regs, hechas, tabla, a):
     ancho = medidor(Fuente({n: d for n, c3, d in nispack_leer(a.start)}))
     espacio = tabla.get(' ', '　'.encode('cp932'))
     quitar, insertar = set(), {}
-    hechas_cajas = largas = anchas = 0
+    hechas_cajas = 0
+    largas, anchas, mezcladas = [], [], []
     for caja in cajas(regs):
-        if not any(regs[k].inicio_texto in hechas for k in caja):
+        traducidas = [regs[k].inicio_texto in hechas for k in caja]
+        if not any(traducidas):
+            continue
+        if not all(traducidas):
+            # con alguna línea aún en japonés no se junta nada: cada línea se queda en su registro
+            mezcladas.append(regs[caja[0]].inicio_texto)
             continue
         if any(regs[k].opcode not in TEXTO_CAJA for k in caja):
             print('   caja de 0x%x sin ajustar (tipo de texto especial)' % regs[caja[0]].inicio_texto)
             continue
         lineas = ajustar_caja([regs[k].texto for k in caja], ancho, a.ancho, espacio)
         hechas_cajas += 1
-        largas += len(lineas) > LINEAS_CAJA
-        anchas += sum(ancho(t) > a.ancho for t in lineas)
+        if len(lineas) > LINEAS_CAJA:
+            largas.append((regs[caja[0]].inicio_texto, len(lineas)))
+        if any(ancho(t) > a.ancho for t in lineas):
+            anchas.append(regs[caja[0]].inicio_texto)
         for j, k in enumerate(caja):
             if j < len(lineas):
                 regs[k].texto = lineas[j]
@@ -97,8 +105,18 @@ def ajustar(regs, hechas, tabla, a):
         if k not in quitar:
             nuevos.append(r)
         nuevos.extend(insertar.get(k, []))
-    print('Ajuste de líneas: %d cajas | %d con más de %d líneas | %d líneas más anchas de %d px '
-          '(una palabra sola no se puede cortar)' % (hechas_cajas, largas, LINEAS_CAJA, anchas, a.ancho))
+    print('Ajuste de líneas: %d cajas ajustadas' % hechas_cajas)
+    if mezcladas:
+        print('  %d cajas con líneas aún en japonés, sin ajustar (traduce la caja entera): %s'
+              % (len(mezcladas), ' '.join('0x%x' % o for o in mezcladas)))
+    if largas:
+        print('  %d cajas con más de %d líneas: la sobrante se sale de la caja, hay que acortarlas:'
+              % (len(largas), LINEAS_CAJA))
+        for o, n in largas:
+            print('     0x%x (%d líneas)' % (o, n))
+    if anchas:
+        print('  líneas más anchas de %d px (una palabra sola no se puede cortar): %s'
+              % (a.ancho, ' '.join('0x%x' % o for o in anchas)))
     return nuevos
 
 
