@@ -21,7 +21,7 @@ Que cambia:
   y se comprueba que la funcion destino es la esperada. Si el EBOOT es de otra version, se para.
   El jal lleva reubicacion R_MIPS_26, que sigue siendo valida para el destino nuevo.
 
-  Va junto con anadir_caracteres.py, que alinea los glifos latinos y recalcula fontA.ftd: sin
+  Va junto con Start/anadir_caracteres.py, que alinea los glifos latinos y recalcula fontA.ftd: sin
   eso, las letras se solaparian (el juego dibuja cada glifo desde el borde de su celda).
 
   OJO: un EBOOT descifrado funciona en PPSSPP y en PSP con CFW, no en una PSP sin modificar.

@@ -81,10 +81,28 @@ Características:
 
 ---
 
+### `anadir_caracteres.py`
+
+Añade caracteres a la fuente **sin reemplazar ninguno** y genera `salida/START.DAT` (en la raíz del
+repo) a partir de `Original/START.DAT`:
+
+1. Dibuja `á é í ó ú Á É Í Ó Ú ñ Ñ ü Ü ¿ ¡` y un espacio estrecho con piezas de la fuente original
+   (`ａ` + `´`, `？` girado...). Opción `--caracteres`.
+2. Les da códigos Shift-JIS que el juego no usa (fila `0x85`, vacía en JIS X 0208) y celdas libres.
+   Si no hay, amplía `FontA002` lo justo (de 216 a 288 px).
+3. Copia fuera de la **columna 0** los glifos latinos que estaban ahí: en esa columna se ven con
+   una rayita delante.
+4. Alinea a la izquierda de su celda todos los glifos latinos y recalcula `fontA.ftd` para el
+   espaciado proporcional (necesita `parche_eboot.py`). Opciones `--separacion` y `--espacio`.
+5. Escribe `tabla_caracteres.json` (carácter → código). La usa `txt_a_dat_v2.py`. Si ya existe, los
+   códigos que tiene se respetan: el texto ya insertado sigue valiendo.
+
+---
+
 ### `ftd_ajustar_ancho.py`
 
-Retoca el ancho de caracteres concretos en `fontA.ftd` (`--caracteres "il!"`).
-La fuente completa se genera con `Fuente/anadir_caracteres.py` (ver `Fuente/README.md`).
+Retoca el ancho de caracteres concretos en `fontA.ftd` (`--caracteres "il!"`) sobre el
+`START.DAT` generado por `anadir_caracteres.py`.
 
 ---
 
@@ -215,8 +233,8 @@ Se agrupan y enumeran según tipo y prioridad de estudio.
 | 4 | ⛔ | ci0090.txp |  | ⚪ |
 | 5 | ⛔ | ci0095.txp |  | ⚪ |
 | 6 | ⛔ | common.dat |  | ⚪ |
-| 7 | ✅ | fontA.fnt | Código Shift-JIS → glifo (ver `Fuente/README.md`) | 🟢 |
-| 8 | ✅ | fontA.ftd | Código Shift-JIS → márgenes izquierdo/derecho del glifo (ver `Fuente/README.md`) | 🟢 |
+| 7 | ✅ | fontA.fnt | Código Shift-JIS → glifo (ver "Formato de la fuente" más abajo) | 🟢 |
+| 8 | ✅ | fontA.ftd | Código Shift-JIS → márgenes izquierdo/derecho del glifo (ver "Formato de la fuente" más abajo) | 🟢 |
 | 9 | ✅ | FontA000–001.txp | Fuente convertible a PNG. Caracteres latinos | 🔴 |
 | 10 | ✅ | FontA002.txp | Fuente convertible a PNG. Solo caracteres japoneses | 🔴 |
 | 11 | ✅ | FontA100–111.txp | Fuente convertible a PNG. Solo caracteres japoneses | 🔴 |
@@ -259,6 +277,32 @@ Se agrupan y enumeran según tipo y prioridad de estudio.
 
 > Esta tabla se actualizará a medida que vayamos confirmando funciones y formatos de cada archivo.  
 > Permite priorizar el trabajo de análisis y edición de `START.DAT`.
+
+---
+
+# 🔤 Formato de la fuente (`fontA.fnt`, `fontA.ftd`, `FontA*.txp`)
+
+- `fontA.fnt` y `fontA.ftd`: cabecera `u32 = 11615` y luego **11614 entradas de 2 bytes, una por
+  código** (no por celda de la imagen):
+  - ASCII `b` (`0x21`-`0x7E`) → entrada `b - 0x21`
+  - Shift-JIS `s1 s2` → `94 + L*192 + (s2 - 0x40)`, con `L = s1-0x81` (si `s1 < 0xA0`) o `s1-0xE0+31`
+- `.fnt`: `u16` número de glifo (0 = sin glifo). Glifo `g` → página `g >> 8`, celda `g & 255` en una
+  rejilla de 16×16 celdas de 18 px.
+- `.ftd`: `u8` margen izquierdo, `u8` margen derecho dentro de la celda.
+- Tres grupos con numeración propia: grupo 0 (ASCII, signos, latinas y kana, `0x81`-`0x87`) →
+  `FontA000`-`002`; grupo 1 (kanji nivel 1) → `FontA100`-`111`; grupo 2 (kanji nivel 2) → `FontA200`-`202`.
+- `TXP`: 16 bytes de cabecera (`u16` ancho, `u16` alto...), paleta de 16 colores (blanco con 16
+  niveles de alfa) y píxeles 4bpp en `0x50` con el *swizzle* de PSP (bloques de 16 bytes × 8 filas).
+- El motor lee el texto **de 2 en 2 bytes**: el ASCII de 1 byte no se ve.
+
+### Qué no se puede cambiar
+
+| Qué | Por qué |
+|---|---|
+| 3 / 12 / 3 páginas por grupo | Fijo en el EBOOT. Solo se puede ampliar la última del grupo 0 hasta 16 filas (288 px): **caben 33 caracteres nuevos más**. |
+| Alto de página múltiplo de 8 | Por el *swizzle*: la página crece de 4 en 4 filas de celdas. |
+| Columna 0 de la textura | Un glifo ahí se ve con una rayita delante. |
+| Espacio japonés `　` (`81 40`) | El motor le da 16 px fijos: por eso hay un espacio estrecho propio. |
 
 ---
 

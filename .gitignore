@@ -1,3 +1,7 @@
 NoLabel/PSP_GAME/INSDIR/DATA.DAT
 NoLabel/PSP_GAME/USRDIR/DATA.DAT
 NoLabel/PSP_GAME/USRDIR/SOUNDMSG.DAT
+
+# ficheros generados (START.DAT, DATA01.DAT, EBOOT.BIN, ISO, vistas PNG): no se suben
+salida/
+__pycache__/

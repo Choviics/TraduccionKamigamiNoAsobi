@@ -11,15 +11,15 @@ Parte SIEMPRE del START.DAT original y genera uno nuevo con:
   3. Los glifos latinos que estaban en la columna 0 de una pagina se copian a otra celda
      (si no, se ven con una rayita delante).
   4. Todos los glifos latinos alineados a la izquierda de su celda y fontA.ftd recalculado
-     para el espaciado proporcional (necesita el parche de parche_eboot.py).
+     para el espaciado proporcional (necesita el parche de parche_eboot.py de la raiz).
   5. tabla_caracteres.json: caracter -> codigo. La leen los scripts de insercion de texto
      (Dialogos/Ficheros_DATA01_Story/txt_a_dat_v2.py). Si ya existe, los codigos que tenga se
      respetan y solo se asignan codigos a los caracteres nuevos: los textos ya insertados siguen
      valiendo.
 
-Uso (desde la raiz del repo o desde Fuente/):
-  python Fuente/anadir_caracteres.py
-  python Fuente/anadir_caracteres.py --caracteres "áéíóúÁÉÍÓÚñÑüÜ¿¡«»" --separacion 2 --vista
+Uso (desde cualquier carpeta):
+  python Start/anadir_caracteres.py
+  python Start/anadir_caracteres.py --caracteres "áéíóúÁÉÍÓÚñÑüÜ¿¡«»" --separacion 2 --vista
 """
 import argparse
 import os
@@ -28,15 +28,16 @@ import sys
 import numpy as np
 from PIL import Image
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from kamifont import (CELDA, PAGINAS, Fuente, alinear_latinos, indice, nispack_escribir, nispack_leer,
+RAIZ = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.join(RAIZ, '..')
+sys.path.insert(0, REPO)
+from kamigami import (CELDA, PAGINAS, Fuente, alinear_latinos, indice, nispack_escribir, nispack_leer,
                       nispack_reemplazar, sacar_de_columna_0, tabla_caracteres_escribir,
                       tabla_caracteres_leer)
 
-RAIZ = os.path.dirname(os.path.abspath(__file__))
-START_ORIGINAL = os.path.join(RAIZ, '..', 'Start', 'Original', 'START.DAT')
+START_ORIGINAL = os.path.join(RAIZ, 'Original', 'START.DAT')
 TABLA = os.path.join(RAIZ, 'tabla_caracteres.json')
-SALIDA = os.path.join(RAIZ, 'salida', 'START.DAT')
+SALIDA = os.path.join(REPO, 'salida', 'START.DAT')
 POR_DEFECTO = 'áéíóúÁÉÍÓÚñÑüÜ¿¡'
 ESPACIO = ' '        # en la tabla, el espacio normal apunta al espacio estrecho nuevo
 
@@ -120,7 +121,7 @@ def asignar_codigos(F, caracteres, tabla):
 def main():
     ap = argparse.ArgumentParser(description='Anade caracteres a fontA sin reemplazar ninguno.')
     ap.add_argument('--start', default=START_ORIGINAL, help='START.DAT ORIGINAL del juego')
-    ap.add_argument('--salida', default=SALIDA, help='START.DAT nuevo (por defecto Fuente/salida/)')
+    ap.add_argument('--salida', default=SALIDA, help='START.DAT nuevo (por defecto salida/ en la raiz)')
     ap.add_argument('--tabla', default=TABLA, help='tabla caracter -> codigo (se lee y se actualiza)')
     ap.add_argument('--caracteres', default=POR_DEFECTO, help='caracteres a anadir')
     ap.add_argument('--espacio', type=int, default=6,

@@ -1,11 +1,16 @@
 """
-kamifont.py - Formatos de Kamigami no Asobi (PSP) necesarios para la fuente.
+kamigami.py - Libreria comun de la traduccion de Kamigami no Asobi (PSP).
 
   * NISPACK  (START.DAT, DATA01.DAT...)  -> leer / escribir conservando el orden original
   * TXP 4bpp (FontA*.txp)                -> imagen de alfa (numpy) y vuelta
   * fontA.fnt / fontA.ftd                -> tablas por codigo Shift-JIS
+  * 01_Story.dat                         -> registros del guion (leer / reconstruir)
+  * codificar()                          -> texto -> bytes del juego (con los caracteres nuevos)
 
-Formato de fontA.fnt / fontA.ftd (ver Fuente/README.md):
+La usan Start/anadir_caracteres.py, Start/ftd_ajustar_ancho.py y los scripts de
+Dialogos/Ficheros_DATA01_Story/. Formatos explicados en Start/README.md y Dialogos/README.md.
+
+Formato de fontA.fnt / fontA.ftd:
   cabecera u32 = 11615, luego 11614 entradas de 2 bytes, UNA POR CODIGO:
     ASCII b (0x21-0x7E)      -> entrada b - 0x21
     Shift-JIS s1 s2          -> 94 + L*192 + (s2 - 0x40),  L = s1-0x81 (s1<0xA0) / s1-0xE0+31
@@ -16,6 +21,8 @@ Formato de fontA.fnt / fontA.ftd (ver Fuente/README.md):
     grupo 1  0x889F-0x9872 (kanji nivel 1)   -> FontA100..111
     grupo 2  0x989F-   (kanji nivel 2, solo 544)  -> FontA200..202
 """
+import bisect
+import re
 import struct
 import numpy as np
 
@@ -293,7 +300,7 @@ def sacar_de_columna_0(F):
 
 # ---------------------------------------------------------------- tabla de caracteres nuevos
 def tabla_caracteres_leer(ruta):
-    """JSON {"á": "85 40", ...} que genera anadir_caracteres.py -> {"á": b'\\x85\\x40'}"""
+    """JSON {"á": "85 40", ...} que genera Start/anadir_caracteres.py -> {"á": b'\\x85\\x40'}"""
     import json
     with open(ruta, encoding='utf-8') as f:
         return {c: bytes.fromhex(h) for c, h in json.load(f).items()}
@@ -330,3 +337,162 @@ def codificar(texto, tabla=None):
             b = '？'.encode('cp932')
         out += b
     return bytes(out), malos
+
+
+# ---------------------------------------------------------------- 01_Story.dat (guion)
+# Cabecera:  u32 inicio_del_guion (= 8 + 8*n), u32 n, y n pares (u32 id_etiqueta, u32 posicion).
+# Registros, uno tras otro desde inicio_del_guion, alineados a 4 bytes:
+#   ff, u8 LL, u16 opcode, u16 tamano_del_registro_ANTERIOR (0 al empezar etiqueta), u16 LL, ...
+#   La cabecera del registro ocupa LL redondeado a 4. Los registros de texto (0x7de primera linea
+#   de la caja, 0xcc lineas siguientes, 0x38d con nombre, 0x7dd con palabra clave, ...) llevan
+#   detras el texto en Shift-JIS con XOR 0xFF, rellenado con 0x00 (en el fichero) hasta 4 bytes.
+# Los saltos del guion van por id de etiqueta, no por posicion: al cambiar el tamano de un texto
+# solo hay que recalcular el campo "anterior" de cada registro y la tabla de etiquetas.
+# 87 6e (se ve como ㌻) es la sangria de las lineas que siguen un 「dialogo」: el juego le da 8 px.
+
+def _al4(v):
+    return (v + 3) & ~3
+
+
+class Registro:
+    __slots__ = ('inicio', 'fin', 'cab', 'texto', 'prev')
+
+    def __init__(self, inicio, fin, cab, texto, prev):
+        self.inicio, self.fin, self.cab, self.texto, self.prev = inicio, fin, cab, texto, prev
+
+    @property
+    def opcode(self):
+        return struct.unpack_from('<H', self.cab, 2)[0]
+
+    @property
+    def inicio_texto(self):
+        return self.inicio + len(self.cab)
+
+    def tiene_texto(self):
+        return self.fin > self.inicio_texto
+
+
+def story_leer(datos):
+    """-> (etiquetas [(id, posicion)], registros [Registro]); texto ya descifrado y sin relleno."""
+    inicio, n = struct.unpack_from('<II', datos, 0)
+    if inicio != 8 + 8 * n:
+        raise ValueError('cabecera de guion inesperada')
+    etiquetas = [struct.unpack_from('<II', datos, 8 + 8 * i) for i in range(n)]
+    regs = []
+    p = inicio
+    while p < len(datos):
+        if datos[p] != 0xFF:
+            raise ValueError('registro roto en 0x%x' % p)
+        h = _al4(datos[p + 1])
+        q = datos.find(b'\xff', p + h)              # dentro de la cabecera puede haber 0xFF
+        q = len(datos) if q < 0 else q
+        texto = bytes(b ^ 0xFF for b in datos[p + h:q]).rstrip(b'\xff')
+        regs.append(Registro(p, q, bytes(datos[p:p + h]), texto, struct.unpack_from('<H', datos, p + 4)[0]))
+        p = q
+    return etiquetas, regs
+
+
+def story_escribir(etiquetas, regs):
+    """Reconstruye el fichero: cada texto ocupa lo que mide (no el hueco del original)."""
+    cuerpo = bytearray()
+    nueva_pos, anterior = {}, 0
+    inicio = 8 + 8 * len(etiquetas)
+    for r in regs:
+        cifrado = bytes(b ^ 0xFF for b in r.texto)
+        tam = _al4(len(r.cab) + len(cifrado))
+        if tam > 0xFFFF:
+            raise ValueError('registro de 0x%x demasiado largo' % r.inicio)
+        cab = bytearray(r.cab)
+        struct.pack_into('<H', cab, 4, 0 if r.prev == 0 else anterior)
+        nueva_pos[r.inicio] = inicio + len(cuerpo)
+        cuerpo += cab + cifrado + b'\x00' * (tam - len(cab) - len(cifrado))
+        anterior = tam
+    out = bytearray(struct.pack('<II', inicio, len(etiquetas)))
+    for i, pos in etiquetas:
+        out += struct.pack('<II', i, nueva_pos[pos])
+    return bytes(out + cuerpo)
+
+
+SANGRIA = b'\x87\x6e'                     # 8 px; el juego lo pone delante de las lineas que siguen un 「
+AVANCE_FIJO = {b'\x81\x40': 16, b'\x87\x6e': 8, b'\x87\x6b': 8}   # casos especiales del motor (0x9d690)
+TEXTO_CAJA = (0x7de, 0xcc, 0x38d)         # registros de texto normal de una caja de dialogo
+
+
+def medidor(F):
+    """-> funcion(bytes del juego) -> ancho en px, como lo calcula el dialogo con el parche del EBOOT:
+    avance = (18 - izq - der) * 16/18, redondeado (tamano de letra 100)."""
+    def ancho(t):
+        px = 0
+        for k in range(0, len(t), 2):
+            c = t[k:k + 2]
+            if c in AVANCE_FIJO:
+                px += AVANCE_FIJO[c]
+            else:
+                i = indice(c)
+                px += int((CELDA - F.ftd[4 + 2 * i] - F.ftd[5 + 2 * i]) * 16 / 18 + 0.5)
+        return px
+    return ancho
+
+
+def cajas(regs):
+    """Agrupa los registros de texto por caja: una caja termina en el registro 0xcc con 01 03
+    (esperar al boton). -> lista de listas de indices en regs."""
+    out, actual = [], []
+    for k, r in enumerate(regs):
+        if r.tiene_texto():
+            actual.append(k)
+        elif r.opcode == 0xcc and r.cab[8:10] == b'\x01\x03':
+            if actual:
+                out.append(actual)
+            actual = []
+    return out
+
+
+def ajustar_caja(lineas, ancho, maximo, espacio):
+    """lineas: bytes de cada linea de la caja. Junta el texto y lo reparte en lineas de como mucho
+    `maximo` px, cortando por `espacio`. Si la caja empieza por 「, las lineas siguientes llevan la
+    sangria 87 6e, como en el original. -> lista de bytes."""
+    palabras = []
+    for t in lineas:
+        if t.startswith(SANGRIA):
+            t = t[2:]
+        trozo = b''
+        for k in range(0, len(t), 2):
+            c = t[k:k + 2]
+            if c == espacio:
+                if trozo:
+                    palabras.append(trozo)
+                trozo = b''
+            else:
+                trozo += c
+        if trozo:
+            palabras.append(trozo)
+    sangria = SANGRIA if palabras and palabras[0].startswith('「'.encode('cp932')) else b''
+    out, linea = [], b''
+    for p in palabras:
+        prueba = linea + espacio + p if linea else (sangria if out else b'') + p
+        if linea and ancho(prueba) > maximo:
+            out.append(linea)
+            linea = sangria + p
+        else:
+            linea = prueba
+    if linea:
+        out.append(linea)
+    return out
+
+
+def story_txt_leer(ruta, regs):
+    """TXT -> {inicio_texto del registro: texto}. Acepta offsets que caen dentro de la cabecera."""
+    inicios = [r.inicio for r in regs]
+    out = {}
+    for ln in open(ruta, encoding='utf-8').read().splitlines():
+        m = re.match(r"Offset 0x([0-9A-Fa-f]+): (.*)", ln)
+        if not m:
+            continue
+        off = int(m.group(1), 16)
+        r = regs[bisect.bisect_right(inicios, off) - 1]
+        texto = m.group(2)
+        if off < r.inicio_texto:                   # la línea empezaba en la cabecera: quitar esos caracteres
+            texto = texto[(r.inicio_texto - off) // 2:]
+        out[r.inicio_texto] = texto
+    return out

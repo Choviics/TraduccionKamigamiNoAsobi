@@ -138,11 +138,15 @@ Se duplicaron los archivos aquí para no tocar los de otras carpetas.
 
 - `01_Story.dat` → Copia del original  
 - `01_Story_esp.txt` → Copia del archivo traducido  
-- `dat_a_txt.py` → Script usado en pruebas  
+- `dat_a_txt.py` → Saca el texto a TXT registro a registro. La versión anterior perdía 384
+  líneas (las que empiezan por la sangría `㌻`). Con `--fusionar Esp/01_Story_esp.txt` genera un TXT
+  completo que conserva lo ya traducido y añade en japonés las líneas que faltaban.  
 - `txt_a_dat.py` → Conversión rápida sin modificar formato  
 - `txt_a_dat_v2.py` → **Inserción recomendada**. Escribe `á é í ó ú ñ ¿ ¡` con los códigos de
-  `Fuente/tabla_caracteres.json` y rellena bien el hueco sobrante (`0x00` en el fichero).
-  Ver `Fuente/README.md`.  
+  `Start/tabla_caracteres.json`. Dos modos:
+  - `--modo sitio`: cada línea en el hueco de la japonesa; si no cabe, se queda en japonés.
+  - `--modo reconstruir`: reconstruye el fichero, así que caben todas, y reparte el texto de cada
+    caja en líneas de como mucho 368 px (`--ancho`).  
 
 ---
 
@@ -213,10 +217,31 @@ Scripts usados para pruebas rápidas sin alterar formato complejo.
 
 ---
 
+# 📜 Formato de `01_Story.dat`
+
+- **Cabecera**: `u32` inicio del guion (`8 + 8*n`), `u32 n` y `n` pares `(u32 id de etiqueta,
+  u32 posición)`. Las etiquetas apuntan a registros `0x0001`.
+- **Registros**, uno tras otro y alineados a 4 bytes:
+  `ff`, `u8 LL`, `u16 opcode`, `u16 tamaño del registro ANTERIOR` (0 al empezar etiqueta), `u16 LL`...
+  La cabecera ocupa `LL` redondeado a 4.
+- **Texto**: detrás de la cabecera, Shift-JIS con XOR `0xFF`, rellenado con `0x00` (en el fichero)
+  hasta múltiplo de 4. Nunca `0xFF`: marca el inicio de un registro.
+  - `0x7de` primera línea de una caja, `0xcc` líneas siguientes, `0x38d` línea con nombre,
+    `0x7dd` con palabra clave (en su cabecera), `0xd5`, `0x74` otros.
+  - `0xcc` con `01 03` y sin texto: fin de la caja (esperar al botón).
+  - `87 6e` (`㌻`) al principio: sangría de las líneas que siguen un `「diálogo`, 8 px.
+- Los saltos del guion van por **id de etiqueta**, no por posición: para alargar un texto basta con
+  recalcular el campo "anterior" de cada registro y la tabla de etiquetas (`txt_a_dat_v2.py --modo
+  reconstruir`). Sin cambios, la reconstrucción da el fichero idéntico byte a byte.
+- Una caja tiene normalmente de 1 a 3 líneas (hay alguna de 4 y 5) y la línea más larga del
+  original mide 368 px (23 caracteres).
+
+---
+
 # ⚠️ Consideraciones técnicas importantes
 
 - El juego usa **Shift-JIS**
-- No trae caracteres españoles: se añaden con `Fuente/anadir_caracteres.py`
+- No trae caracteres españoles: se añaden con `Start/anadir_caracteres.py`
 - El texto se lee de 2 en 2 bytes: el ASCII de 1 byte no se ve
 - El hueco sobrante de una línea se rellena con `0x00` en el fichero, nunca con `0xFF`
 - Es obligatorio respetar:

@@ -2,33 +2,33 @@
 """
 ftd_ajustar_ancho.py - Ajusta a mano el ancho (avance) de caracteres concretos en fontA.ftd.
 
-Para la fuente completa no hace falta: Fuente/anadir_caracteres.py ya alinea y ajusta todos los
+Para la fuente completa no hace falta: Start/anadir_caracteres.py ya alinea y ajusta todos los
 glifos latinos. Esto sirve para retocar letras sueltas que queden muy juntas o muy separadas.
 
-Formato de fontA.ftd (ver Fuente/README.md):
+Formato de fontA.ftd (ver Start/README.md):
   * 4 bytes de cabecera (5F 2D 00 00) y luego 2 bytes (margen_izq, margen_der) POR CÓDIGO
     Shift-JIS, en el mismo orden que fontA.fnt. NO por celda de la imagen: la versión anterior
     de este script usaba "celda - 1" y modificaba entradas que el juego no usa.
-  * Con el parche del EBOOT (Fuente/parche_eboot.py) el diálogo avanza
+  * Con el parche del EBOOT (parche_eboot.py) el diálogo avanza
         (18 - izq - der) * 16/18 px por letra
     y dibuja el glifo desde el borde izquierdo de su celda, así que los glifos latinos deben
     tener la tinta pegada a la izquierda (columna 1): este script los mueve si hace falta.
 
-Uso (desde la raíz del repo), sobre el START.DAT generado por Fuente/anadir_caracteres.py:
+Uso (desde la raíz del repo), sobre el START.DAT generado por Start/anadir_caracteres.py:
   python Start/ftd_ajustar_ancho.py --caracteres "ｉｌ！" --separacion 3
-  -> reescribe Fuente/salida/START.DAT (o el que indiques con --start / --salida)
+  -> reescribe salida/START.DAT (o el que indiques con --start / --salida)
 """
 import argparse
 import os
 import sys
 
 RAIZ = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(RAIZ, '..', 'Fuente'))
-from kamifont import (Fuente, alinear_latinos, codificar, indice, nispack_escribir,  # noqa: E402
+sys.path.insert(0, os.path.join(RAIZ, '..'))
+from kamigami import (Fuente, alinear_latinos, codificar, indice, nispack_escribir,  # noqa: E402
                       nispack_leer, nispack_reemplazar, tabla_caracteres_leer)
 
-START = os.path.join(RAIZ, '..', 'Fuente', 'salida', 'START.DAT')
-TABLA = os.path.join(RAIZ, '..', 'Fuente', 'tabla_caracteres.json')
+START = os.path.join(RAIZ, '..', 'salida', 'START.DAT')
+TABLA = os.path.join(RAIZ, 'tabla_caracteres.json')
 
 
 def main():
